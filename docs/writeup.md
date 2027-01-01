@@ -28,6 +28,24 @@ The runner compares the first ID even for clarifications. Empty results count as
 
 All three missed **elcb**, **rust loosener can**, **disposable hand protection**, **fluorescent worker jacket**, **spike arrestor for switchboard** and **dynabolt**. V1 and the reference also missed **hard hat with vents**. The reference alone missed **armoured cable 6mm**, **TORQMAX** and **wd40**. Neither change lost a correct answer. No automatic selection was wrong on these 20 examples. V2 also surfaced noise such as a PVC elbow for elcb. A clarification can still waste an operator’s time.
 
+## Why did the remaining six queries fail?
+
+The final ranking achieved 70% top-1 accuracy, a 20-percentage-point improvement over the original backend. The remaining failures reveal a limitation of the retrieval strategy.
+
+Character-based TF-IDF captures spelling similarities, partial matches and shared terminology effectively. However, it struggles when a query describes a product using substantially different vocabulary from the catalog.
+
+The six remaining failures fall into three groups.
+
+| Failure category | Queries |
+|---|---|
+| Industry abbreviations and trade names | `elcb`, `dynabolt` |
+| Functional descriptions | `rust loosener can`, `disposable hand protection` |
+| Alternative product terminology | `fluorescent worker jacket`, `spike arrestor for switchboard` |
+
+Increasing the similarity weight improved the first-ranked result for one additional query but also introduced weaker candidates. Further weight adjustments alone are unlikely to resolve the underlying vocabulary mismatch.
+
+In a warehouse environment, an incorrect automatic selection can propagate into an incorrect order. I therefore prioritized conservative automatic selection. Across the 20 evaluation queries, all four automatic selections were correct, although a larger evaluation set would be necessary to establish reliability.
+
 ## What prevents invented IDs?
 
 The latest search supplies current candidates. A new search clears the previous selection or replaces it with a confident hit. Details can confirm a candidate. Looking up an unrelated ID grants no permission to add it. For a single item the add tool requires the selected ID, verifies it against the backend and checks the raw positive integer quantity before sending a snapshot to the reducer. Qwen initially exhausted its token budget before producing a call. I constrained generation to one JSON action using the four tool schemas, then converted the result into a LangChain tool call. The middleware validates arguments and renders tool results directly. The model could still misinterpret an option or a quantity. For explicit batch requests, middleware parses 2–10 ID and quantity pairs into one tool call. Each ID must be a current choice or previously confirmed in the same thread. Validation finishes before a single reducer update, so one bad line rejects everything.
@@ -36,4 +54,10 @@ Search omits commercial fields and gives an 80-character description hint. Detai
 
 ## What would I improve?
 
-I would collect alternate trade names from real order-entry searches, validate them against the catalog and test a synonym index on held-out queries. The current 20 examples informed tuning and cannot measure generalization independently.
+With more time, I would introduce a lightweight semantic embedding model, such as a locally hosted sentence-transformer, alongside the existing keyword and SKU matching. This would help retrieve products through functional descriptions and conceptual similarity while preserving exact-code priority.
+
+I would also collect validated industry abbreviations, synonyms and trade names from real order-entry searches. These could improve domain-specific retrieval without introducing substantial infrastructure overhead.
+
+I would evaluate these changes against a separate set of unseen queries, measuring top-1 accuracy, top-5 recall and incorrect automatic selections. The existing 20 queries informed tuning, so further optimization against them risks overfitting.
+
+For a catalog of 63 products, an in-memory index remains sufficient. A dedicated vector database would introduce unnecessary operational complexity at this scale.
