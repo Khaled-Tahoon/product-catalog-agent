@@ -1,0 +1,5 @@
+langchain==1.0.4
+langgraph==1.0.3
+langchain-ollama==1.0.0
+scikit-learn==1.7.2
+langgraph-prebuilt==1.0.4
