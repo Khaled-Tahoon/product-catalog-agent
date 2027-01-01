@@ -31,7 +31,7 @@ Total MYR 7.75
 
 ```text
 > Add 0 of P-0018 to my shortlist
-Use a positive whole number of up to 100 digits.
+Use a positive whole number of up to 18 digits.
 > Show my shortlist
 P-0018 | Cable Gland PG16 | 5 PCS | MYR 7.75
 Total MYR 7.75

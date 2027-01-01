@@ -18,35 +18,77 @@ def add_to_shortlist(
     quantity: Annotated[Any, WithJsonSchema({"type": "integer"})],
     state: Annotated[dict, InjectedState],
     call_id: Annotated[str, InjectedToolCallId],
+    additional_items: list[dict] | None = None,
 ) -> Command:
-    """Add a positive integer quantity of the currently selected product."""
-    if type(quantity) is not int or quantity <= 0 or quantity >= 10**100:
+    """Add the selected product, or a batch of explicitly requested IDs and quantities."""
+    batch = additional_items is not None
+    lines = [dict(product_id=product_id, quantity=quantity), *(additional_items or [])]
+    if batch and not 2 <= len(lines) <= 10:
         return reply(
             call_id,
             dict(
-                status="invalid_quantity",
-                message="Use a positive whole number of up to 100 digits.",
+                status="invalid_batch",
+                message="Nothing added. Include 2 to 10 lines per batch.",
             ),
         )
     selected = state.get("selected_product") or {}
-    if product_id != selected.get("id"):
+    eligible = {selected.get("id")}
+    if batch:
+        eligible.update(state.get("confirmed_ids", []))
+        eligible.update(r["id"] for r in state.get("candidates", []))
+    # LangGraph checkpoints use MessagePack integers.
+    quantities = {r["id"]: r["quantity"] for r in state.get("shortlist", [])}
+    snapshots = []
+    for position, line in enumerate(lines, 1):
+        prefix = f"Nothing added. Line {position}. " if batch else ""
+        qty = line.get("quantity")
+        pid = line.get("product_id")
+        if type(qty) is not int or not 0 < qty < 10**18:
+            return reply(
+                call_id,
+                dict(
+                    status="invalid_quantity",
+                    message=prefix + "Use a positive whole number of up to 18 digits.",
+                ),
+            )
+        if not isinstance(pid, str) or pid not in eligible:
+            return reply(
+                call_id,
+                dict(
+                    status="not_selected",
+                    message=prefix + "Search and select this product first.",
+                ),
+            )
+        quantities[pid] = quantities.get(pid, 0) + qty
+        if quantities[pid] >= 2**63:
+            return reply(
+                call_id,
+                dict(
+                    status="invalid_quantity",
+                    message=prefix + "Combined quantity is too large.",
+                ),
+            )
+        row = index().catalog.details(pid)
+        if not row:
+            return reply(
+                call_id,
+                dict(
+                    status="not_found",
+                    message=prefix + "Product no longer available. Search again.",
+                ),
+            )
+        item = {k: row[k] for k in ("id", "name", "price", "currency", "uom")}
+        snapshots.append(dict(**item, quantity=qty))
+    # Commit once. The reducer handles duplicates here and across prior turns.
+    if batch:
+        summary = [dict(id=r["id"], quantity=r["quantity"]) for r in snapshots]
         return reply(
             call_id,
-            dict(
-                status="not_selected", message="Search and select this product first."
-            ),
+            dict(status="batch_added", items=summary),
+            shortlist=snapshots,
+            confirmed_ids=[r["id"] for r in snapshots],
         )
-    row = index().catalog.details(product_id)
-    if not row:
-        return reply(
-            call_id,
-            dict(
-                status="not_found", message="Product no longer available. Search again."
-            ),
-        )
-    item = {k: row[k] for k in ("id", "name", "price", "currency", "uom")}
-    item["quantity"] = quantity
-    return reply(call_id, dict(status="added", item=item), shortlist=[item])
+    return reply(call_id, dict(status="added", item=snapshots[0]), shortlist=snapshots)
 
 
 @tool

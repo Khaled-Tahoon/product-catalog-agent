@@ -8,6 +8,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from ollama import ResponseError
 from pydantic import ValidationError
 
+from agent.batch import HELP, batch_request
 from agent.ollama import decode_call
 from agent.render import render
 
@@ -22,6 +23,10 @@ class CatalogMiddleware(AgentMiddleware):
         if isinstance(last, ToolMessage):
             # Present exactly one tool result and wait. No second model rewrite.
             return answer(render(json.loads(last.content)))
+        if isinstance(last.content, str):
+            batch = batch_request(last.content.strip())
+            if batch is not None:
+                return ModelResponse(result=[batch])
         selected = (request.state.get("selected_product") or {}).get("id")
         prompt = (
             f"{request.system_prompt}\nCurrent selected ID is {selected or 'none'}."
@@ -44,6 +49,12 @@ class CatalogMiddleware(AgentMiddleware):
                 "Please request one search, detail lookup or shortlist action at a time."
             )
         call = calls[0]
+        if "additional_items" in call["args"]:
+            return answer(HELP)
+        # Check before LangGraph checkpoints the model message.
+        for value in call["args"].values():
+            if type(value) is int and abs(value) >= 10**18:
+                return answer("Use a positive whole number of up to 18 digits.")
         tool = next(t for t in request.tools if t.name == call["name"])
         schema = tool.tool_call_schema
         if set(call["args"]) - schema.model_fields.keys():

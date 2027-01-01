@@ -12,6 +12,9 @@ def call_schema(tools):
     variants = []
     for tool in tools:
         spec = convert_to_openai_tool(tool)["function"]
+        # Explicit batch lines are supplied only by the deterministic order parser.
+        if spec["name"] == "add_to_shortlist":
+            spec["parameters"]["properties"].pop("additional_items", None)
         variants.append(
             {
                 "type": "object",

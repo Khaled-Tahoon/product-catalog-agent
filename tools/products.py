@@ -59,7 +59,11 @@ async def search_products(
             else "Which product would you like? Choose by ID or description.",
         )
     return reply(
-        call_id, result, selected_product=selected, candidates=result["results"]
+        call_id,
+        result,
+        confirmed_ids=[selected["id"]] if selected else [],
+        selected_product=selected,
+        candidates=result["results"],
     )
 
 
@@ -82,7 +86,9 @@ def get_product_details(
     eligible = any(p["id"] == product_id for p in state.get("candidates", []))
     if len(row["description"]) > 900:
         row["description"] = row["description"][:897] + "..."
-    changes = {"selected_product": row} if eligible else {}
+    changes = (
+        {"selected_product": row, "confirmed_ids": [product_id]} if eligible else {}
+    )
     return reply(
         call_id, dict(status="details", product=row, eligible=eligible), **changes
     )
