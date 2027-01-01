@@ -1,0 +1,56 @@
+import asyncio
+import json
+from typing import Annotated
+
+from langchain.tools import tool
+from langchain_core.messages import ToolMessage
+from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import InjectedToolCallId
+from langgraph.types import Command
+
+from services.search import index
+
+
+def reply(call_id, payload, **changes):
+    content = json.dumps(payload, ensure_ascii=False)
+    if len(content) > 2000:
+        content = json.dumps(
+            {"status": "error", "message": "Please narrow your request."}
+        )
+        changes = {}
+    return Command(
+        update=dict(messages=[ToolMessage(content, tool_call_id=call_id)], **changes)
+    )
+
+
+@tool
+async def search_products(
+    query: str, call_id: Annotated[str, InjectedToolCallId], config: RunnableConfig
+) -> Command:
+    """Search by product name, description or SKU. Present the exact choices and question."""
+    weight = config.get("configurable", {}).get("similarity_weight", 0.55)
+    rows = await asyncio.to_thread(
+        lambda: index().rank(query, similarity_weight=weight)
+    )
+    result = {"results": rows}
+    selected = None
+    if not rows:
+        result.update(
+            status="not_found",
+            message="No matches. Try a shorter name, a rating or the SKU.",
+        )
+    elif rows[0]["confidence"] >= 0.75 and (
+        len(rows) == 1 or rows[0]["score"] - rows[1]["score"] >= 0.15
+    ):
+        selected = rows[0]
+        result.update(status="selected", results=[selected])
+    else:
+        result.update(
+            status="needs_clarification",
+            question="Is this the product you want?"
+            if len(rows) == 1
+            else "Which product would you like? Choose by ID or description.",
+        )
+    return reply(
+        call_id, result, selected_product=selected, candidates=result["results"]
+    )
