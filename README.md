@@ -1,62 +1,55 @@
-# Product Catalog — starter kit
+# Product catalog assistant
 
-This repo gives you the data layer for the pre-task. You build the agent on top
-of it.
+Search 63 catalog items by name, description or SKU. Choose a variant, inspect its price and stock, and build a shortlist with totals by currency. The terminal app uses one LangChain agent with four tools and a local Ollama model. No API key is needed.
 
-**The task itself is on the brief you were sent.** This README covers only what
-is in the box.
+[Search experiments and backend findings](docs/writeup.md) · [CLI transcripts](docs/demo.md)
 
-```
-data/products.json     63 products, 10 categories
-catalog/service.py     the catalog backend your agent calls
-eval/queries.json      20 query -> expected product pairs, for section 5
-```
+## Run locally
 
-## The catalog service
+Use Python 3.11 and install [Ollama](https://ollama.com/download). Allow about 2.5 GB for the model in addition to Ollama and Python dependencies. Run commands from this repository’s root.
 
-```python
-from catalog import CatalogService, ProductNotFound
+**Windows PowerShell**
 
-svc = CatalogService()
-
-svc.search("hex bolt")                        # ranked rows
-svc.search("cable", category="Cables & Wiring", limit=5, offset=0)
-await svc.search_async("cable")               # same, for async callers
-svc.get_product("P-0001")                     # one row, raises ProductNotFound
-svc.list_categories()                         # every category in the data
-svc.all_products()                            # the whole catalog
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
 ```
 
-`search()` ranks on name, code and description with simple keyword overlap.
-That is all it does. The hybrid scoring, confidence thresholds and
-disambiguation the task asks for are yours to build on top — do not expect this
-layer to do them for you.
+**macOS or Linux**
 
-## Product schema
+```sh
+python3.11 -m venv .venv
+source .venv/bin/activate
+```
 
-| field | notes |
-|---|---|
-| `id` | string, stable, the primary key |
-| `code` | the SKU as entered by the merchandising team |
-| `name` | the display name |
-| `category` | free text |
-| `description` | free text, length varies a lot |
-| `price` | number, or `null` |
-| `currency` | ISO code |
-| `uom` | unit of measure — `PCS`, `MTR`, `BOX`, `SET`, `ROL`, `PRS` |
-| `stock` | number, or `null` |
+Start the Ollama app or run `ollama serve` in another terminal if the service is stopped. Then run
 
-## Before you build on it
+```sh
+pip install -r requirements.txt
+ollama pull qwen3:4b
+python main.py
+```
 
-This is a real catalog export and it is supplied as-is. **Treat
-`CatalogService` the way you would treat a third-party API you did not write
-and cannot patch:** verify that it does what its signature says before you build
-a feature on top of it, and say in your write-up what you verified and how.
+Try `Find Cable Gland PG16`, choose the brass variant, ask to add two units, then ask to show the shortlist. Use one action per turn. Type `quit` to exit. Each launch starts a new in-memory session. The shortlist does not reserve inventory or place orders.
 
-Do not edit `data/products.json` or `catalog/service.py`. If something in either
-one looks wrong to you, that is a finding — put it in the write-up.
+## Verify without Ollama
 
-## Requirements
+With the environment active and runtime dependencies installed, run
 
-Python 3.10+. The data layer itself has no third-party dependencies; add
-whatever your agent needs to your own `requirements.txt`.
+```sh
+python -m evaluation.runner
+pip install -r requirements-dev.txt
+python -m pip check
+ruff check .
+python -m pytest
+```
+
+The runner prints failures, changes in first-ranked IDs and selection outcomes for the fixed queries. Tests include a scripted model to exercise the actual agent graph offline. The dependency pin for langgraph-prebuilt avoids an import incompatibility with LangGraph 1.0.3.
+
+## Code guide
+
+- `services/` reads independent copies from CatalogService and builds the TF-IDF index.
+- `tools/` owns search, detail lookup, validation and decimal totals.
+- `state/` tracks current choices and combines quantities by string ID.
+- `agent/` configures the loopback model, validates tool calls and renders tool facts directly.
+- `catalog/`, `data/` and `eval/` match starter commit `a9a321d4316b9fcbef8e023238067de81345c207`. CI checks those paths on every change.
