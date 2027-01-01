@@ -6,6 +6,7 @@ from langchain.tools import tool
 from langchain_core.messages import ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import InjectedToolCallId
+from langgraph.prebuilt import InjectedState
 from langgraph.types import Command
 
 from services.search import index
@@ -53,4 +54,29 @@ async def search_products(
         )
     return reply(
         call_id, result, selected_product=selected, candidates=result["results"]
+    )
+
+
+@tool
+def get_product_details(
+    product_id: str,
+    state: Annotated[dict, InjectedState],
+    call_id: Annotated[str, InjectedToolCallId],
+) -> Command:
+    """Fetch current product details. Use the ID chosen from the last search."""
+    row = index().catalog.details(product_id)
+    if not row:
+        return reply(
+            call_id,
+            dict(
+                status="not_found",
+                message="Product not found. Check the ID or search by name.",
+            ),
+        )
+    eligible = any(p["id"] == product_id for p in state.get("candidates", []))
+    if len(row["description"]) > 900:
+        row["description"] = row["description"][:897] + "..."
+    changes = {"selected_product": row} if eligible else {}
+    return reply(
+        call_id, dict(status="details", product=row, eligible=eligible), **changes
     )

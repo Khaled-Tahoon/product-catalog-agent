@@ -17,6 +17,7 @@ def tokens(text):
 
 class Search:
     def __init__(self, catalog):
+        self.catalog = catalog
         self.rows = catalog.rows
         self.codes = defaultdict(set)
         docs = []
