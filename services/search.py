@@ -69,7 +69,7 @@ class Search:
                     id=row["id"],
                     name=row["name"],
                     code=row["code"],
-                    hint=row["description"][:56],
+                    hint=row["description"][:80],
                     score=round(raw, 5),
                     confidence=round(confidence, 4),
                 )
