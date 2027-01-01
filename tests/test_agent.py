@@ -86,3 +86,65 @@ def test_structured_calls():
     assert call["name"] == "add_to_shortlist"
     assert call["args"]["quantity"] == 3 and call["id"]
     assert not decode_call(AIMessage(content="incomplete")).tool_calls
+
+
+async def test_batch_orders():
+    view = ("get_shortlist", {})
+    app = build(
+        Script(
+            steps=[
+                ("search_products", dict(query="Cable Gland PG16")),
+                view,
+                ("search_products", dict(query="FST-HB-M12X50")),
+                ("search_products", dict(query="CBL-PVC-25")),
+                ("get_product_details", dict(product_id="P-0050")),
+                view,
+            ]
+        )
+    )
+
+    async def ask(text, thread="order"):
+        state = await app.ainvoke(
+            {"messages": [("user", text)]}, {"configurable": {"thread_id": thread}}
+        )
+        for message in state["messages"]:
+            if message.type == "tool":
+                assert len(message.content) <= 2000
+        return state["messages"][-1].content
+
+    await ask("Find Cable Gland PG16")
+    batch = "Add 5 of P-0018 and 3 of P-0017"
+    assert "Added 5" in await ask(batch)
+    assert "Nothing added" in await ask(batch, "other")
+    assert "11.65" in await ask("show")
+    assert "Added" in await ask("Add 1 of P-0018, 1 of P-0018 and 1 of P-0017")
+    await ask("FST-HB-M12X50")
+    await ask("CBL-PVC-25")
+    await ask("details P-0050")
+    for bad in (
+        "0 of P-0017",
+        "-1 of P-0017",
+        "1.5 of P-0017",
+        "2 of P-0050",
+        "2 of P-9999",
+        "two",
+    ):
+        assert "Nothing added" in await ask("Add 1 of P-0018 and " + bad)
+    assert "Added" in await ask("Please add 2 of P-0001 and 1 of P-0011")
+    result = await ask("show")
+    assert "7 PCS" in result and "4 PCS" in result
+    assert "Total MYR 21.50" in result
+
+
+async def test_batch_bounds():
+    app = build(Script(steps=[("search_products", dict(query="LGC-BUSBAR-100"))]))
+    config = {"configurable": {"thread_id": "limit"}}
+    await app.ainvoke({"messages": [("user", "find busbar")]}, config)
+    for size, digits in [(10, 17), (11, 17), (2, 100), (10, 18)]:
+        text = "Add " + ", ".join(["9" * digits + " of 0090012"] * size)
+        state = await app.ainvoke({"messages": [("user", text)]}, config)
+        assert len(state["messages"][-2].content) <= 2000
+        assert state["shortlist"][0]["quantity"] == 10 * (10**17 - 1)
+        assert ("Nothing added" in state["messages"][-1].content) == (
+            digits != 17 or size == 11
+        )

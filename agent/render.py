@@ -21,6 +21,12 @@ def render(data):
         if not data["eligible"]:
             message += "\nSearch for this product to select it before adding."
         return message
+    if status == "batch_added":
+        return (
+            "Added "
+            + ", ".join(f"{r['quantity']} of {r['id']}" for r in data["items"])
+            + "."
+        )
     if status == "added":
         item = data["item"]
         return (

@@ -10,3 +10,7 @@ def add_shortlist_items(current, update):
         else:
             items[key] = item.copy()
     return list(items.values())
+
+
+def remember_ids(current, incoming):
+    return list(dict.fromkeys([*(current or []), *incoming]))

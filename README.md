@@ -32,6 +32,31 @@ python main.py
 
 Try `Find Cable Gland PG16`, choose the brass variant, ask to add two units, then ask to show the shortlist. Use one action per turn. Type `quit` to exit. Each launch starts a new in-memory session. The shortlist does not reserve inventory or place orders.
 
+## Test a batch end to end
+
+LangChain runs the agent and tools. LangGraph stores conversation state in memory. Ollama serves Qwen locally for natural-language requests. Explicit multi-item orders go through LangChain middleware directly to the same add tool, so the model never has to copy the quantities.
+
+Start a fresh `python main.py` session. Enter one line at a time and wait for each response.
+
+```text
+Search for Cable Gland PG16
+Add 5 of P-0018 and 3 of P-0017
+Show my shortlist
+Add 2 of P-0018 and 1 of P-0017
+Show my shortlist
+Add 1 of P-0018 and 0 of P-0017
+Show my shortlist
+quit
+```
+
+1. Check that both brass and nylon appear. The explicit IDs in the batch select both variants.
+2. The first total should be MYR 11.65 for five brass and three nylon glands.
+3. The next total should be MYR 16.05 for seven brass and four nylon glands, still on two lines.
+4. A zero on the second line should reject the entire batch. The total should remain MYR 16.05.
+5. Restart the CLI and ask `Show my shortlist`. It should be empty. Repeat the first add command before searching. Neither ID should be accepted.
+
+Use `Add <quantity> of <ID> and <quantity> of <ID>` with 2–10 lines, separated by commas or “and”. Use positive whole numbers of up to 18 digits. IDs must appear in the latest choices or have been confirmed in this conversation. For products from separate searches, select each first. A direct detail lookup alone cannot authorize a new ID. A single addition still requires the current selection.
+
 ## Verify without Ollama
 
 With the environment active and runtime dependencies installed, run
