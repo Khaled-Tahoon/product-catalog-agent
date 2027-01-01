@@ -1,4 +1,3 @@
-from pydantic import SkipValidation
 from collections import defaultdict
 from decimal import Decimal, localcontext
 from typing import Annotated, Any
@@ -7,6 +6,7 @@ from langchain.tools import tool
 from langchain_core.tools import InjectedToolCallId
 from langgraph.prebuilt import InjectedState
 from langgraph.types import Command
+from pydantic import WithJsonSchema
 
 from services.search import index
 from tools.products import reply
@@ -15,7 +15,7 @@ from tools.products import reply
 @tool
 def add_to_shortlist(
     product_id: str,
-    quantity: SkipValidation[int],
+    quantity: Annotated[Any, WithJsonSchema({"type": "integer"})],
     state: Annotated[dict, InjectedState],
     call_id: Annotated[str, InjectedToolCallId],
 ) -> Command:

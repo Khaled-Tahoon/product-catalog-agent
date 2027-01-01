@@ -9,7 +9,7 @@ from langchain_core.tools import InjectedToolCallId
 from langgraph.prebuilt import InjectedState
 from langgraph.types import Command
 
-from services.search import index
+from services.search import index, normalize
 
 
 def reply(call_id, payload, **changes):
@@ -33,6 +33,10 @@ async def search_products(
     rows = await asyncio.to_thread(
         lambda: index().rank(query, similarity_weight=weight)
     )
+    # When a display name is shared, only ask about its actual variants.
+    names = [r for r in rows if normalize(r["name"]) == normalize(query)]
+    if len(names) > 1 and names[0] == rows[0]:
+        rows = names
     result = {"results": rows}
     selected = None
     if not rows:
@@ -40,8 +44,10 @@ async def search_products(
             status="not_found",
             message="No matches. Try a shorter name, a rating or the SKU.",
         )
-    elif rows[0]["confidence"] >= 0.75 and (
-        len(rows) == 1 or rows[0]["score"] - rows[1]["score"] >= 0.15
+    elif (
+        len(names) <= 1
+        and rows[0]["confidence"] >= 0.75
+        and (len(rows) == 1 or rows[0]["score"] - rows[1]["score"] >= 0.15)
     ):
         selected = rows[0]
         result.update(status="selected", results=[selected])

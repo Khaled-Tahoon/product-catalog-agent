@@ -35,3 +35,9 @@ async def test_filter():
     assert not index().rank("bolt", category="Plumbing")
     assert (await search("zzzzzzz"))["status"] == "not_found"
     assert index().rank("armoured cable 6mm")[0]["id"] == "P-0022"
+
+
+async def test_shared_display_name():
+    result = await search("Cable Gland PG16")
+    assert {r["id"] for r in result["results"]} == {"P-0017", "P-0018"}
+    assert (await search("elcb"))["question"] == "Is this the product you want?"
