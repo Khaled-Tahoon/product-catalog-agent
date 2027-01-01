@@ -28,7 +28,7 @@ async def search_products(
     query: str, call_id: Annotated[str, InjectedToolCallId], config: RunnableConfig
 ) -> Command:
     """Search by product name, description or SKU. Present the exact choices and question."""
-    weight = config.get("configurable", {}).get("similarity_weight", 0.55)
+    weight = config.get("configurable", {}).get("similarity_weight", 0.85)
     rows = await asyncio.to_thread(
         lambda: index().rank(query, similarity_weight=weight)
     )
